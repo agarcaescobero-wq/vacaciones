@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gantt Vacaciones</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; padding: 24px; }
+h1 { text-align: center; color: #1e3a5f; font-size: 22px; margin-bottom: 6px; }
+.subtitle { text-align: center; color: #6b7a90; font-size: 13px; margin-bottom: 16px; }
+
+.toolbar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px; }
+.btn { padding: 9px 22px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .2s; }
+.btn-add    { background: #27ae60; color: #fff; }
+.btn-add:hover    { background: #219150; }
+.btn-export {
+  background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(192,57,43,.35);
+  border-radius: 8px;
+  display: flex; align-items: center; gap: 7px;
+  letter-spacing: .3px;
+}
+.btn-export:hover { background: linear-gradient(135deg, #c0392b 0%, #a93226 100%); box-shadow: 0 5px 16px rgba(192,57,43,.45); transform: translateY(-1px); transition: all .2s; }
+.btn-export:active { transform: translateY(0); }
+.btn-export .pdf-icon { font-size: 18px; line-height:1; }
+
+/* Modal */
+.modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; align-items: center; justify-content: center; }
+.modal-bg.open { display: flex; }
+.modal { background: #fff; border-radius: 12px; padding: 28px 32px; width: 440px; max-width: 95vw; box-shadow: 0 8px 40px rgba(0,0,0,.2); }
+.modal h2 { color: #1e3a5f; font-size: 17px; margin-bottom: 18px; }
+.form-row { margin-bottom: 14px; }
+.form-row label { display: block; font-size: 11px; font-weight: 700; color: #6b7a90; text-transform: uppercase; margin-bottom: 5px; letter-spacing: .5px; }
+.form-row input { width: 100%; padding: 8px 10px; border: 1.5px solid #c5d3e0; border-radius: 6px; font-size: 14px; color: #1e3a5f; outline: none; transition: border .2s; }
+.form-row input:focus { border-color: #2e6da4; }
+.period-section-label { font-size: 11px; font-weight: 700; color: #6b7a90; text-transform: uppercase; letter-spacing: .5px; display: block; margin-bottom: 8px; }
+.periods-list { margin-bottom: 8px; }
+.period-row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; background: #f4f7fb; border-radius: 6px; padding: 6px 8px; }
+.period-row input { flex: 1; padding: 6px 8px; border: 1.5px solid #c5d3e0; border-radius: 5px; font-size: 13px; background: #fff; color: #1e3a5f; outline: none; }
+.period-row input:focus { border-color: #2e6da4; }
+.period-arrow { font-size: 12px; color: #6b7a90; }
+.btn-remove-period { background: #fde8e6; border: none; color: #e74c3c; font-size: 14px; cursor: pointer; width: 26px; height: 26px; border-radius: 5px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.btn-remove-period:hover { background: #e74c3c; color: #fff; }
+.btn-add-period { background: none; border: 1.5px dashed #2e6da4; color: #2e6da4; border-radius: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; margin-bottom: 14px; width: 100%; }
+.btn-add-period:hover { background: #e8f0fa; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 4px; }
+.btn-cancel { background: #e8eef6; color: #1e3a5f; }
+.btn-cancel:hover { background: #d0dce8; }
+.btn-save   { background: #2e6da4; color: #fff; }
+.btn-save:hover { background: #245a8a; }
+.error-msg { color: #e74c3c; font-size: 12px; padding: 6px 10px; background: #fde8e6; border-radius: 5px; margin-bottom: 10px; display: none; }
+
+/* Gantt */
+.gantt-wrapper { overflow-x: auto; }
+.gantt { border-collapse: collapse; background: #fff; border-radius: 10px; box-shadow: 0 2px 16px rgba(0,0,0,.10); }
+.gantt th, .gantt td { padding: 0; border: none; }
+
+.col-name { min-width: 200px; max-width: 230px; padding: 8px 12px; font-size: 13px; font-weight: 600; color: #1e3a5f; background: #e8eef6; border-right: 2px solid #b0c4de; white-space: nowrap; vertical-align: middle; }
+.col-name.header { font-size: 11px; color: #6b7a90; text-transform: uppercase; letter-spacing: .5px; height: 28px; }
+
+.col-total { min-width: 64px; width: 64px; padding: 8px 6px; font-size: 13px; font-weight: 700; color: #1e3a5f; background: #fef9e7; border-left: 2px solid #f0c040; text-align: center; vertical-align: middle; white-space: nowrap; }
+.col-total.header, .col-total.day-h { font-size: 10px; font-weight: 700; color: #7d6608; background: #fdebd0; border-left: 2px solid #f0a040; height: 28px; }
+.col-total.day-h { height: 24px; }
+
+.col-ovz { min-width: 140px; max-width: 180px; padding: 6px 10px; font-size: 13px; color: #1e3a5f; background: #f0faf4; border-left: 2px solid #7dcea0; vertical-align: middle; }
+.col-ovz.header, .col-ovz.day-h { font-size: 10px; font-weight: 700; color: #1e6b40; text-transform: uppercase; letter-spacing: .4px; background: #d5f0e0; border-left: 2px solid #7dcea0; height: 28px; cursor: pointer; user-select: none; }
+.col-ovz.header:hover { background: #b8e0cc; }
+.sort-arrow { margin-left: 4px; font-size: 10px; }
+.col-ovz.day-h { height: 24px; }
+.col-ovz[contenteditable] { outline: none; cursor: text; white-space: pre-wrap; }
+.col-ovz[contenteditable]:hover { background: #c8edd8; }
+.col-ovz[contenteditable]:focus { background: #b6e5cc; box-shadow: inset 0 0 0 2px #27ae60; border-radius: 4px; }
+.placeholder { color: #a0c8b0; font-style: italic; font-size: 12px; pointer-events: none; }
+
+.col-actions { width: 60px; background: #e8eef6; border-left: 1px solid #b0c4de; text-align: center; vertical-align: middle; }
+.col-actions.header { background: #e8eef6; }
+.row-actions { display: flex; gap: 4px; justify-content: center; padding: 0 4px; }
+.btn-icon { background: none; border: none; font-size: 15px; cursor: pointer; padding: 3px 5px; border-radius: 4px; line-height: 1; }
+.btn-edit-row   { color: #2e6da4; }
+.btn-edit-row:hover   { background: #dce8f5; }
+.btn-delete-row { color: #e74c3c; }
+.btn-delete-row:hover { background: #fde8e6; }
+
+.month-header { text-align: center; font-size: 12px; font-weight: 700; color: #fff; height: 26px; letter-spacing: .5px; text-transform: uppercase; }
+.day-header { text-align: center; font-size: 10px; font-weight: 600; width: 26px; height: 24px; vertical-align: bottom; padding-bottom: 3px; color: #fff; }
+.day-header.wknd-h { background: #c0392b !important; }
+
+.day-cell { width: 26px; height: 32px; border: 1px solid rgba(255,255,255,.25); vertical-align: middle; }
+.weekend   { background: #fadbd8 !important; }
+.vacation  { background: #ff6b35 !important; }
+.vacation-start { border-radius: 8px 0 0 8px !important; }
+.vacation-end   { border-radius: 0 8px 8px 0 !important; }
+.vacation-only  { border-radius: 8px !important; }
+.vacation.weekend { background: #e74c3c !important; }
+
+.mh-0{background:#2e6da4}.mb-0{background:#e8f0fa}
+.mh-1{background:#2e8b57}.mb-1{background:#e8f5ee}
+.mh-2{background:#7d3c98}.mb-2{background:#f3e8fa}
+.mh-3{background:#b7770d}.mb-3{background:#fef5e4}
+.mh-4{background:#1a7a7a}.mb-4{background:#e5f5f5}
+.mh-5{background:#c0392b}.mb-5{background:#fde8e6}
+.mh-6{background:#1e5799}.mb-6{background:#e4ecf9}
+.mh-7{background:#3d6b35}.mb-7{background:#e6f2e4}
+
+tr.data-row { border-top: 1px solid #d0d8e4; }
+tr.data-row:first-of-type { border-top: 2px solid #b0c4de; }
+.total-val { font-size: 15px; font-weight: 800; color: #1e3a5f; }
+.total-label { font-size: 10px; color: #7d6608; font-weight: 600; }
+
+.legend { display: flex; gap: 20px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+.legend-item { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #444; }
+.legend-box { width: 22px; height: 14px; border-radius: 3px; }
+.lb-vac{background:#ff6b35}.lb-wknd{background:#e74c3c}.lb-tot{background:#f0c040}
+
+.empty-state { text-align: center; color: #6b7a90; font-size: 14px; padding: 40px 20px; background: #fff; border-radius: 10px; box-shadow: 0 2px 16px rgba(0,0,0,.10); }
+
+.btn-export.loading { opacity: .7; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<h1>📅 Diagrama de Gantt — Vacaciones</h1>
+<p class="subtitle" id="subtitle">—</p>
+
+<div class="toolbar">
+  <button class="btn btn-add" onclick="openModal()">＋ Añadir veterinario</button>
+  <button class="btn btn-export" id="btnExport" onclick="exportPDF()"><span class="pdf-icon">📄</span> Guardar Gantt en PDF</button>
+</div>
+
+<!-- Modal -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h2 id="modalTitle">Nuevo veterinario</h2>
+    <div class="form-row">
+      <label>Nombre</label>
+      <input type="text" id="inputName" placeholder="Nombre completo">
+    </div>
+    <div id="errorMsg" class="error-msg"></div>
+    <span class="period-section-label">Períodos de vacaciones</span>
+    <div class="periods-list" id="periodsList"></div>
+    <button class="btn-add-period" onclick="addPeriodRow()">＋ Añadir período</button>
+    <div class="modal-actions">
+      <button class="btn btn-cancel" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-save" onclick="saveVet()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div id="capture">
+  <div class="gantt-wrapper" id="ganttWrapper">
+    <table class="gantt" id="gantt"></table>
+  </div>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-box lb-vac"></div>Vacaciones</div>
+    <div class="legend-item"><div class="legend-box lb-wknd"></div>Fin de semana en vacaciones</div>
+    <div class="legend-item"><div class="legend-box lb-tot"></div>Total días laborables</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const STORAGE_KEY = 'gantt-vacaciones-v2';
+let people = [];
+let editIdx = -1;
+let sortOvz = 0; // 0=none, 1=asc, 2=desc
+
+function daysInMonth(y,m){ return new Date(y,m+1,0).getDate(); }
+function isWeekend(y,m,d){ const v=new Date(y,m,d).getDay(); return v===0||v===6; }
+function inPeriod(date,periods){ return periods.some(p=>date>=p.start&&date<=p.end); }
+function isStart(date,periods){ return periods.some(p=>date.getTime()===p.start.getTime()); }
+function isEnd(date,periods){   return periods.some(p=>date.getTime()===p.end.getTime()); }
+
+function parseDate(str){
+  if(!str) return null;
+  let m;
+  if((m=str.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return new Date(+m[1],+m[2]-1,+m[3]);
+  if((m=str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) return new Date(+m[3],+m[2]-1,+m[1]);
+  return null;
+}
+function toInputDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+
+function countWorkDays(periods){
+  let t=0;
+  periods.forEach(p=>{
+    let d=new Date(p.start);
+    while(d<=p.end){ if(d.getDay()!==0&&d.getDay()!==6) t++; d.setDate(d.getDate()+1); }
+  });
+  return t;
+}
+
+function computeMonths(){
+  if(!people.length){
+    const n=new Date();
+    return [{year:n.getFullYear(),month:n.getMonth()},{year:n.getMonth()===11?n.getFullYear()+1:n.getFullYear(),month:(n.getMonth()+1)%12}];
+  }
+  let mn=null,mx=null;
+  people.forEach(p=>p.periods.forEach(r=>{
+    if(!mn||r.start<mn) mn=new Date(r.start);
+    if(!mx||r.end>mx)   mx=new Date(r.end);
+  }));
+  const months=[]; let y=mn.getFullYear(),m=mn.getMonth();
+  while(y<mx.getFullYear()||(y===mx.getFullYear()&&m<=mx.getMonth())){
+    months.push({year:y,month:m}); m++; if(m>11){m=0;y++;}
+  }
+  return months;
+}
+
+function sortAndRender(){
+  if(sortOvz===1) people.sort((a,b)=>(a.ovz||'').localeCompare(b.ovz||'','es',{sensitivity:'base'}));
+  else if(sortOvz===2) people.sort((a,b)=>(b.ovz||'').localeCompare(a.ovz||'','es',{sensitivity:'base'}));
+  renderGantt();
+}
+
+function renderGantt(){
+  const months=computeMonths();
+  const sub=document.getElementById('subtitle');
+  if(months.length){
+    const f=months[0],l=months[months.length-1];
+    sub.textContent = f.month===l.month&&f.year===l.year
+      ? `${MONTHS[f.month]} ${f.year}`
+      : `${MONTHS[f.month]} ${f.year} – ${MONTHS[l.month]} ${l.year}`;
+  }
+
+  const wrap=document.getElementById('ganttWrapper');
+  if(!people.length){
+    wrap.innerHTML='<div class="empty-state">Aún no hay veterinarios.<br>Pulsa <b>+ Añadir veterinario</b> para empezar.</div>';
+    return;
+  }
+  wrap.innerHTML='<table class="gantt" id="gantt"></table>';
+  const table=document.getElementById('gantt');
+
+  // Row 1: month headers
+  const r1=table.insertRow();
+  let th;
+  th=document.createElement('th'); th.className='col-name header'; th.textContent='Veterinario'; r1.appendChild(th);
+  months.forEach((m,mi)=>{
+    const ci=mi%8;
+    th=document.createElement('th'); th.colSpan=daysInMonth(m.year,m.month);
+    th.className=`month-header mh-${ci}`; th.textContent=`${MONTHS[m.month]} ${m.year}`; r1.appendChild(th);
+  });
+  th=document.createElement('th'); th.className='col-total header'; th.innerHTML='Total<br>días'; r1.appendChild(th);
+  const arrowMap=['','↑','↓'];
+  th=document.createElement('th'); th.className='col-ovz header';
+  th.innerHTML=`OVZ <span class="sort-arrow">${arrowMap[sortOvz]}</span>`;
+  th.title='Ordenar por OVZ';
+  th.onclick=()=>{ sortOvz=(sortOvz+1)%3; sortAndRender(); };
+  r1.appendChild(th);
+  th=document.createElement('th'); th.className='col-actions header'; r1.appendChild(th);
+
+  // Row 2: day numbers
+  const r2=table.insertRow();
+  th=document.createElement('th'); th.className='col-name header'; r2.appendChild(th);
+  months.forEach((m,mi)=>{
+    const ci=mi%8;
+    for(let d=1;d<=daysInMonth(m.year,m.month);d++){
+      th=document.createElement('th');
+      th.className=`day-header mh-${ci}${isWeekend(m.year,m.month,d)?' wknd-h':''}`;
+      th.textContent=d; r2.appendChild(th);
+    }
+  });
+  th=document.createElement('th'); th.className='col-total day-h'; r2.appendChild(th);
+  th=document.createElement('th'); th.className='col-ovz day-h'; r2.appendChild(th);
+  th=document.createElement('th'); th.className='col-actions header'; r2.appendChild(th);
+
+  // Data rows
+  people.forEach((person,idx)=>{
+    const tr=table.insertRow(); tr.className='data-row';
+    const nc=tr.insertCell(); nc.className='col-name'; nc.textContent=person.name;
+    months.forEach((m,mi)=>{
+      const ci=mi%8;
+      for(let d=1;d<=daysInMonth(m.year,m.month);d++){
+        const date=new Date(m.year,m.month,d);
+        const td=tr.insertCell();
+        const wknd=isWeekend(m.year,m.month,d);
+        const inV=inPeriod(date,person.periods);
+        const start=isStart(date,person.periods);
+        const end=isEnd(date,person.periods);
+        let cls=`day-cell mb-${ci}`;
+        if(wknd) cls+=' weekend';
+        if(inV){
+          cls+=' vacation';
+          if(start&&end) cls+=' vacation-only';
+          else if(start) cls+=' vacation-start';
+          else if(end)   cls+=' vacation-end';
+        }
+        td.className=cls;
+      }
+    });
+    const total=countWorkDays(person.periods);
+    const tc=tr.insertCell(); tc.className='col-total';
+    tc.innerHTML=`<span class="total-val">${total}</span><br><span class="total-label">días</span>`;
+    const oc=tr.insertCell(); oc.className='col-ovz'; oc.contentEditable=true;
+    oc.textContent=person.ovz||'';
+    if(!person.ovz) oc.innerHTML='<span class="placeholder">Añadir nota…</span>';
+    oc.addEventListener('focus',()=>{ if(oc.querySelector('.placeholder')) oc.innerHTML=''; });
+    oc.addEventListener('blur',()=>{
+      const v=oc.textContent.trim(); people[idx].ovz=v;
+      if(!v) oc.innerHTML='<span class="placeholder">Añadir nota…</span>';
+      saveData();
+    });
+    const ac=tr.insertCell(); ac.className='col-actions';
+    ac.innerHTML=`<div class="row-actions">
+      <button class="btn-icon btn-edit-row" title="Editar" onclick="openEdit(${idx})">✏️</button>
+      <button class="btn-icon btn-delete-row" title="Eliminar" onclick="deleteVet(${idx})">✕</button>
+    </div>`;
+  });
+}
+
+function deleteVet(idx){
+  if(confirm(`¿Eliminar a "${people[idx].name}"?`)){ people.splice(idx,1); saveData(); renderGantt(); }
+}
+
+/* Modal – new */
+function openModal(){
+  editIdx=-1;
+  document.getElementById('modalTitle').textContent='Nuevo veterinario';
+  document.getElementById('inputName').value='';
+  document.getElementById('periodsList').innerHTML='';
+  document.getElementById('errorMsg').style.display='none';
+  addPeriodRow();
+  document.getElementById('modalBg').classList.add('open');
+}
+
+/* Modal – edit existing */
+function openEdit(idx){
+  editIdx=idx;
+  const p=people[idx];
+  document.getElementById('modalTitle').textContent='Editar veterinario';
+  document.getElementById('inputName').value=p.name;
+  document.getElementById('periodsList').innerHTML='';
+  document.getElementById('errorMsg').style.display='none';
+  p.periods.forEach(r=>addPeriodRow(toInputDate(r.start),toInputDate(r.end)));
+  document.getElementById('modalBg').classList.add('open');
+}
+
+function closeModal(){ document.getElementById('modalBg').classList.remove('open'); editIdx=-1; }
+
+function addPeriodRow(sv='',ev=''){
+  const list=document.getElementById('periodsList');
+  const row=document.createElement('div'); row.className='period-row';
+  row.innerHTML=`<input type="date" class="p-start" value="${sv}"><span class="period-arrow">→</span><input type="date" class="p-end" value="${ev}"><button class="btn-remove-period" title="Eliminar período" onclick="removePeriodRow(this)">✕</button>`;
+  list.appendChild(row);
+}
+
+function removePeriodRow(btn){
+  const rows=document.querySelectorAll('#periodsList .period-row');
+  if(rows.length<=1){ showError('Debe haber al menos un período.'); return; }
+  btn.parentElement.remove();
+}
+
+function saveVet(){
+  const name=document.getElementById('inputName').value.trim();
+  const rows=document.querySelectorAll('#periodsList .period-row');
+  if(!name){ showError('El nombre no puede estar vacío.'); return; }
+  const periods=[];
+  for(const row of rows){
+    const s=parseDate(row.querySelector('.p-start').value);
+    const e=parseDate(row.querySelector('.p-end').value);
+    if(!s||!e||s>e){ showError('Revisa las fechas: el inicio debe ser anterior al fin.'); return; }
+    periods.push({start:s,end:e});
+  }
+  if(!periods.length){ showError('Añade al menos un período.'); return; }
+
+  if(editIdx>=0){
+    people[editIdx].name=name;
+    people[editIdx].periods=periods;
+  } else {
+    people.push({name,periods,ovz:''});
+  }
+  saveData(); renderGantt(); closeModal();
+}
+
+function showError(msg){
+  const el=document.getElementById('errorMsg');
+  el.textContent=msg; el.style.display='block';
+}
+
+document.getElementById('modalBg').addEventListener('click',e=>{ if(e.target===e.currentTarget) closeModal(); });
+
+/* Persistence */
+function savableData(){
+  return people.map(p=>({name:p.name,ovz:p.ovz||'',periods:p.periods.map(r=>({start:r.start.toISOString(),end:r.end.toISOString()}))}));
+}
+async function saveData(){
+  try{ await window.storage.set(STORAGE_KEY,JSON.stringify(savableData())); }catch(e){}
+}
+async function loadData(){
+  try{
+    const res=await window.storage.get(STORAGE_KEY);
+    if(res&&res.value){
+      const raw=JSON.parse(res.value);
+      people=raw.map(p=>({name:p.name,ovz:p.ovz||'',periods:p.periods.map(r=>({start:new Date(r.start),end:new Date(r.end)}))}));
+    }
+  }catch(e){}
+  renderGantt();
+}
+
+async function exportPDF(){
+  if(!people.length){ alert('Añade al menos un veterinario antes de exportar.'); return; }
+  const btn=document.getElementById('btnExport');
+  btn.innerHTML='<span class="pdf-icon">⏳</span> Generando PDF…'; btn.classList.add('loading');
+  try {
+    const { jsPDF } = window.jspdf;
+    const el = document.getElementById('capture');
+
+    // Hide action buttons for clean export
+    document.querySelectorAll('.col-actions').forEach(e=>e.style.display='none');
+
+    const canvas = await html2canvas(el, {
+      scale: 2.5,
+      useCORS: true,
+      backgroundColor: '#f0f4f8',
+      logging: false,
+      scrollX: 0, scrollY: 0,
+      windowWidth: el.scrollWidth,
+      windowHeight: el.scrollHeight
+    });
+
+    document.querySelectorAll('.col-actions').forEach(e=>e.style.display='');
+
+    const imgW = canvas.width;
+    const imgH = canvas.height;
+
+    // Choose orientation based on aspect ratio
+    const landscape = imgW > imgH;
+    const pageW = landscape ? 841.89 : 595.28; // A4 pts
+    const pageH = landscape ? 595.28 : 841.89;
+
+    const margin = 20;
+    const usableW = pageW - margin * 2;
+    const usableH = pageH - margin * 2;
+
+    // Scale to fit
+    const ratio = Math.min(usableW / (imgW/2.5), usableH / (imgH/2.5));
+    const drawW = (imgW/2.5) * ratio;
+    const drawH = (imgH/2.5) * ratio;
+    const offsetX = margin + (usableW - drawW) / 2;
+    const offsetY = margin + (usableH - drawH) / 2;
+
+    const pdf = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
+
+    // White background
+    pdf.setFillColor(240, 244, 248);
+    pdf.rect(0, 0, pageW, pageH, 'F');
+
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', offsetX, offsetY, drawW, drawH);
+
+    // Footer
+    pdf.setFontSize(8);
+    pdf.setTextColor(150, 150, 150);
+    const today = new Date().toLocaleDateString('es-ES',{day:'2-digit',month:'long',year:'numeric'});
+    pdf.text(`Generado el ${today}`, margin, pageH - 8);
+
+    pdf.save('gantt-vacaciones.pdf');
+  } catch(e) {
+    document.querySelectorAll('.col-actions').forEach(e=>e.style.display='');
+    alert('Error al generar el PDF: ' + e.message);
+  }
+  btn.innerHTML='<span class="pdf-icon">📄</span> Guardar Gantt en PDF';
+  btn.classList.remove('loading');
+}
+
+loadData();
+</script>
+</body>
+</html>
